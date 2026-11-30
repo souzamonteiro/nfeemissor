@@ -22,6 +22,11 @@ public class EntregaController implements Serializable {
     private Transportadora transportadora = new Transportadora();
     private ServicoEntrega servico = new ServicoEntrega();
     private Integer transportadoraId;
+    private boolean editandoTransportadora;
+    private boolean editandoServico;
+
+    public boolean isEditandoTransportadora() { return editandoTransportadora; }
+    public boolean isEditandoServico() { return editandoServico; }
 
     public Transportadora getTransportadora() { return transportadora; }
     public ServicoEntrega getServico() { return servico; }
@@ -33,16 +38,38 @@ public class EntregaController implements Serializable {
     public void editarTransportadora(Integer id) {
         exigirEquipe();
         transportadora = transportadoras.findById(id);
+        editandoTransportadora = transportadora != null;
     }
 
     public void editarServico(Integer id) {
         exigirEquipe();
         servico = servicos.findById(id);
         transportadoraId = servico.getTransportadora().getId();
+        editandoServico = true;
     }
 
-    public void novaTransportadora() { transportadora = new Transportadora(); }
-    public void novoServico() { servico = new ServicoEntrega(); transportadoraId = null; }
+    public void novaTransportadora() {
+        exigirEquipe();
+        transportadora = new Transportadora();
+        editandoTransportadora = true;
+    }
+
+    public void cancelarTransportadora() {
+        transportadora = new Transportadora();
+        editandoTransportadora = false;
+    }
+    public void novoServico() {
+        exigirEquipe();
+        servico = new ServicoEntrega();
+        transportadoraId = null;
+        editandoServico = true;
+    }
+
+    public void cancelarServico() {
+        servico = new ServicoEntrega();
+        transportadoraId = null;
+        editandoServico = false;
+    }
 
     public void salvarTransportadora() {
         executar(() -> {
@@ -61,7 +88,7 @@ public class EntregaController implements Serializable {
                 throw new IllegalArgumentException("Informe a inscrição estadual sem pontuação ou ISENTO.");
             }
             transportadoras.save(transportadora);
-            novaTransportadora();
+            cancelarTransportadora();
         }, "Transportadora salva.");
     }
 
@@ -82,7 +109,7 @@ public class EntregaController implements Serializable {
             servico.setValor(servico.getValor().setScale(2, RoundingMode.HALF_UP));
             servico.setTransportadora(selecionada);
             servicos.save(servico);
-            novoServico();
+            cancelarServico();
         }, "Serviço de entrega salvo.");
     }
 
