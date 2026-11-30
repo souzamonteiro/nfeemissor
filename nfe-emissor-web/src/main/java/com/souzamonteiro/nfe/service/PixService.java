@@ -1,64 +1,79 @@
 package com.souzamonteiro.nfe.service;
 
+import com.souzamonteiro.nfe.model.Configuracao;
 import com.souzamonteiro.nfe.model.Empresa;
 import com.souzamonteiro.nfe.model.Venda;
 import com.souzamonteiro.nfe.util.GeradorChavePixCopiaCola;
+import java.util.Locale;
 
 public class PixService {
-    
-    /**
-     * Gera a chave PIX copia e cola para uma venda
-     */
-    public static String gerarChavePixParaVenda(Venda venda, Empresa empresa) {
-        if (venda == null || empresa == null) {
-            return null;
-        }
-        
-        // Formatar descrição com número da NF-e
-        String descricao = "NF-e " + venda.getNumeroNfe();
-        if (venda.getChaveNfe() != null) {
-            descricao += " - " + venda.getChaveNfe().substring(25, 34); // Últimos dígitos da chave
-        }
 
-        return gerarPix(venda, empresa, descricao);
-    }
-
-    public static String gerarPix(Venda venda, Empresa empresa, String descricao) {
+    public static String gerarChavePixParaVenda(Venda venda, Empresa empresa, Configuracao config) {
         if (venda == null || empresa == null) return null;
-        try {
-            // Usar o telefone da empresa como chave PIX (ou CNPJ se não houver telefone)
-            String chavePix = empresa.getFone();
-            if (chavePix == null || chavePix.trim().isEmpty()) {
-                chavePix = empresa.getCnpj(); // Usar CNPJ como fallback
-            } else {
-                chavePix = "+55" + chavePix;
-            }
-            
-            // Garantir que a chave PIX tenha pelo menos 11 caracteres
-            if (chavePix == null || chavePix.replaceAll("\\D", "").length() < 11) {
-                // Usar CPF/CNPJ formatado se o telefone não for adequado
-                chavePix = empresa.getCnpj().replaceAll("\\D", "");
-            }
-            
-            // Gerar payload PIX usando a classe existente
-            return GeradorChavePixCopiaCola.gerarPayloadPix(
-                chavePix,
-                empresa.getXfant(),
-                empresa.getXmun(),
-                venda.getValorTotal(),
-                descricao
-            );
-            
-        } catch (Exception e) {
-            e.printStackTrace();
+        return gerarPix(venda, empresa, config, "NFE" + venda.getNumeroNfe());
+    }
+
+    public static String gerarPix(Venda venda, Empresa empresa, Configuracao config, String referencia) {
+        if (venda == null || empresa == null) return null;
+        String chave = config == null ? null : normalizarChave(config.getPixTipoChave(), config.getPixChave());
+        if (chave == null) {
+            chave = chaveLegada(empresa);
+        }
+        if (chave == null) return null;
+        return GeradorChavePixCopiaCola.gerarPayloadPix(chave, empresa.getXfant(), empresa.getXmun(),
+            venda.getValorTotal(), referencia);
+    }
+
+    public static String normalizarChave(String tipo, String valor) {
+        String chave = valor == null ? "" : valor.trim();
+        if (tipo == null || tipo.isEmpty()) {
+            if (!chave.isEmpty()) throw new IllegalArgumentException("Selecione o tipo da chave Pix.");
             return null;
         }
+
+        switch (tipo) {
+            case "ALEATORIA":
+                if (chave.matches("(?i)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")) {
+                    return chave.toLowerCase(Locale.ROOT);
+                }
+                break;
+            case "TELEFONE":
+                String telefone = chave.replaceAll("[ ()-]", "");
+                if (telefone.matches("[1-9][0-9]9[0-9]{8}")) return "+55" + telefone;
+                if (telefone.matches("\\+[1-9][0-9]{9,14}")) return telefone;
+                break;
+            case "CPF":
+                String cpf = chave.replaceAll("[ .-]", "");
+                if (cpf.matches("[0-9]{11}")) return cpf;
+                break;
+            case "CNPJ":
+                String cnpj = chave.replaceAll("[ ./-]", "").toUpperCase(Locale.ROOT);
+                if (cnpj.matches("[A-Z0-9]{12}[0-9]{2}")) return cnpj;
+                break;
+            case "EMAIL":
+                if (chave.length() <= 77 && chave.matches("[A-Za-z0-9!#$%&'*+/=?^_`{|}~.-]+@[A-Za-z0-9.-]+\\.[A-Za-z0-9-]+")) {
+                    return chave.toLowerCase(Locale.ROOT);
+                }
+                break;
+            default:
+                throw new IllegalArgumentException("Tipo de chave Pix desconhecido.");
+        }
+        throw new IllegalArgumentException("A chave Pix não corresponde ao tipo selecionado.");
     }
-    
-    /**
-     * Verifica se uma chave PIX é válida
-     */
+
+    private static String chaveLegada(Empresa empresa) {
+        try {
+            return normalizarChave("TELEFONE", empresa.getFone());
+        } catch (IllegalArgumentException e) {
+            try {
+                return normalizarChave("CNPJ", empresa.getCnpj());
+            } catch (IllegalArgumentException semChave) {
+                return null;
+            }
+        }
+    }
+
     public static boolean isChavePixValida(String chavePix) {
-        return chavePix != null && chavePix.length() > 50; // PIX válido tem mais de 50 caracteres
+        return chavePix != null && chavePix.length() > 50;
     }
 }

@@ -103,6 +103,20 @@ public class Configuracao implements Serializable {
     private java.math.BigDecimal pcbsPadrao;
     @Column(name = "tpag_padrao")
     private String tpagPadrao;
+    @Column(name = "pix_tipo_chave", length = 12)
+    private String pixTipoChave;
+    @Column(name = "pix_chave", length = 77)
+    private String pixChave;
+    @Column(name = "cnpj_credenciadora_cartao", length = 14)
+    private String cnpjCredenciadoraCartao;
+
+    public String getCnpjCredenciadoraCartao() { return cnpjCredenciadoraCartao; }
+    public void setCnpjCredenciadoraCartao(String cnpj) { cnpjCredenciadoraCartao = cnpj; }
+
+    public String getPixTipoChave() { return pixTipoChave; }
+    public void setPixTipoChave(String pixTipoChave) { this.pixTipoChave = pixTipoChave; }
+    public String getPixChave() { return pixChave; }
+    public void setPixChave(String pixChave) { this.pixChave = pixChave; }
     @Column(name = "data_criacao")
     @Temporal(TemporalType.TIMESTAMP)
     private Date dataCriacao;

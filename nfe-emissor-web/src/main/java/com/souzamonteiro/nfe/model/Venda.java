@@ -116,6 +116,40 @@ public class Venda implements Serializable {
         prazoEntrega = servico.getPrazoDias();
     }
 
+    @Column(name = "meio_pagamento_loja", length = 12)
+    private String meioPagamentoLoja;
+    @Column(name = "mp_ordem", unique = true, length = 64)
+    private String mpOrdem;
+    @Column(name = "mp_checkout", length = 1024)
+    private String mpCheckout;
+    @Column(name = "mp_pagamento", unique = true, length = 64)
+    private String mpPagamento;
+    @Column(name = "mp_pago_em")
+    @Temporal(TemporalType.TIMESTAMP)
+    private Date mpPagoEm;
+    @Column(name = "cartao_credenciadora", length = 14)
+    private String cartaoCredenciadora;
+    @Column(name = "cartao_autorizacao", length = 128)
+    private String cartaoAutorizacao;
+    @Column(name = "pix_extrato_id", unique = true, length = 64)
+    private String pixExtratoId;
+
+    public boolean isCartaoLoja() { return "CARTAO".equals(meioPagamentoLoja); }
+    public void setMeioPagamentoLoja(String meio) { meioPagamentoLoja = meio; }
+    public String getMpOrdem() { return mpOrdem; }
+    public void setMpOrdem(String ordem) { mpOrdem = ordem; }
+    public String getMpCheckout() { return mpCheckout; }
+    public void setMpCheckout(String checkout) { mpCheckout = checkout; }
+    public String getMpPagamento() { return mpPagamento; }
+    public void setMpPagamento(String pagamento) { mpPagamento = pagamento; }
+    public Date getMpPagoEm() { return mpPagoEm; }
+    public void setMpPagoEm(Date pagoEm) { mpPagoEm = pagoEm; }
+    public String getCartaoCredenciadora() { return cartaoCredenciadora; }
+    public void setCartaoCredenciadora(String credenciadora) { cartaoCredenciadora = credenciadora; }
+    public String getCartaoAutorizacao() { return cartaoAutorizacao; }
+    public void setCartaoAutorizacao(String autorizacao) { cartaoAutorizacao = autorizacao; }
+    public void setPixExtratoId(String id) { pixExtratoId = id; }
+
     public String getPedidoLoja() { return pedidoLoja; }
     public void setPedidoLoja(String pedidoLoja) { this.pedidoLoja = pedidoLoja; }
     public Date getPixConfirmadoEm() { return pixConfirmadoEm; }
@@ -131,7 +165,13 @@ public class Venda implements Serializable {
         }
         if ("CANCELADA".equals(status)) return "Nota cancelada";
         if ("REVISAO_FISCAL".equals(status)) return "Pagamento confirmado · NF-e em revisão";
-        return pixConfirmadoEm == null ? "Aguardando Pix" : "Pagamento confirmado · aguardando NF-e";
+        if (isCartaoLoja() && !"CARTAO_CONFIRMADO".equals(status)) {
+            if ("CARTAO_RECUSADO".equals(status)) return "Pagamento recusado";
+            if ("CARTAO_CANCELADO".equals(status)) return "Pagamento cancelado";
+            if ("CARTAO_REVISAO".equals(status)) return "Pagamento em revisão";
+            return "Aguardando pagamento no cartão";
+        }
+        return pixConfirmadoEm == null && mpPagoEm == null ? "Aguardando Pix" : "Pagamento confirmado · aguardando NF-e";
     }
     @Column(name = "data_criacao")
     @Temporal(TemporalType.TIMESTAMP)

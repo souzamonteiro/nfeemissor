@@ -1106,6 +1106,14 @@ public class NFeEmissor {
                     Pag.DetPag detPag = new Pag.DetPag();
                     detPag.setTPag(jsonItemDetPag.getString("tPag"));
                     detPag.setVPag(jsonItemDetPag.getString("vPag"));
+                    JSONObject jsonCartao = jsonItemDetPag.optJSONObject("card");
+                    if (jsonCartao != null) {
+                        Pag.DetPag.Card cartao = new Pag.DetPag.Card();
+                        cartao.setTpIntegra(jsonCartao.getString("tpIntegra"));
+                        cartao.setCNPJ(jsonCartao.getString("CNPJ"));
+                        cartao.setCAut(jsonCartao.getString("cAut"));
+                        detPag.setCard(cartao);
+                    }
                     pag.getDetPag().add(detPag);
                 }
                 infNFe.setPag(pag);

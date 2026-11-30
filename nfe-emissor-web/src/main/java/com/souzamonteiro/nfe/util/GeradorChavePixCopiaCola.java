@@ -110,14 +110,10 @@ public class GeradorChavePixCopiaCola {
         
         chave = chave.trim();
         
-        // Remove caracteres não permitidos (permite @ . - + e dígitos/alfabeto)
-        chave = chave.replaceAll("[^a-zA-Z0-9@.\\-+]", "");
-        
-        // Verifica tamanho mínimo/máximo de acordo com regras gerais
-        if (chave.length() < 11 || chave.length() > 77) {
-            throw new IllegalArgumentException("Chave PIX deve ter entre 11 e 77 caracteres");
+        if (!chave.matches("[!-~]{1,77}")) {
+            throw new IllegalArgumentException("Chave Pix fora do formato BR Code");
         }
-        
+
         return chave;
     }
     
@@ -193,8 +189,8 @@ public class GeradorChavePixCopiaCola {
             return "***"; // TXID padrão
         }
         
-        String txid = descricao.toUpperCase()
-                              .replaceAll("[^A-Z0-9 #-]", "")
+        String txid = descricao.toUpperCase(java.util.Locale.ROOT)
+                              .replaceAll("[^A-Z0-9]", "")
                               .trim();
         
         if (txid.length() > 25) {

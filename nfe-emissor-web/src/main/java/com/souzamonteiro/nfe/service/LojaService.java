@@ -22,6 +22,7 @@ import javax.persistence.EntityManager;
 import javax.persistence.EntityTransaction;
 import javax.persistence.LockModeType;
 import javax.persistence.TypedQuery;
+import org.json.JSONObject;
 
 public class LojaService {
     public static final String CLIENTE = "CLIENTE";
@@ -104,7 +105,7 @@ public class LojaService {
     }
 
     public Integer finalizar(Integer usuarioId, String referencia, Map<Integer, Integer> carrinho,
-                              Integer servicoEntregaId, BigDecimal freteExibido) {
+                              Integer servicoEntregaId, BigDecimal freteExibido, boolean cartao) {
         return transacao(em -> {
             Usuario usuario = em.find(Usuario.class, usuarioId, LockModeType.PESSIMISTIC_WRITE);
             if (!cliente(usuario) || !Boolean.TRUE.equals(usuario.getAtivo()) || usuario.getLojaClienteId() == null) {
@@ -121,7 +122,9 @@ public class LojaService {
             venda.setPedidoLoja(referencia);
             venda.setDataVenda(agora);
             venda.setDataCriacao(agora);
-            venda.setStatus("AGUARDANDO_PIX");
+            if (cartao && !new MercadoPagoLoja().isDisponivel()) throw new IllegalStateException("Cartão indisponível.");
+            venda.setMeioPagamentoLoja(cartao ? "CARTAO" : "PIX");
+            venda.setStatus(cartao ? "AGUARDANDO_CARTAO" : "AGUARDANDO_PIX");
             Cliente cliente = em.find(Cliente.class, usuario.getLojaClienteId());
             venda.setClienteId(cliente);
             if (servicoEntregaId != null && servicoEntregaId != 0) {
@@ -155,9 +158,12 @@ public class LojaService {
             venda.setItemVendaCollection(itens);
             venda.setValorTotal(total.add(venda.getFreteLoja()));
             em.persist(venda);
+            if (cartao) return venda.getId();
             Empresa empresa = em.createQuery("SELECT e FROM Empresa e ORDER BY e.id", Empresa.class)
                 .setMaxResults(1).getResultList().stream().findFirst().orElse(null);
-            String pix = PixService.gerarPix(venda, empresa, "PEDIDO " + venda.getId());
+            Configuracao config = em.createQuery("SELECT c FROM Configuracao c ORDER BY c.id", Configuracao.class)
+                .setMaxResults(1).getResultList().stream().findFirst().orElse(null);
+            String pix = PixService.gerarPix(venda, empresa, config, "PEDIDO" + venda.getId());
             if (!PixService.isChavePixValida(pix)) {
                 throw new IllegalStateException("Pix indisponível. Tente novamente mais tarde.");
             }
@@ -196,17 +202,146 @@ public class LojaService {
         });
     }
 
+    public List<Venda> candidatosPix(ExtratoOfx.Credito credito, Integer operadorId) {
+        return transacao(em -> {
+            exigirEquipe(em, operadorId);
+            if (creditoJaUsado(em, credito)) return Collections.emptyList();
+            return em.createQuery("SELECT v FROM Venda v JOIN FETCH v.clienteId WHERE v.pedidoLoja IS NOT NULL "
+                    + "AND v.status = 'AGUARDANDO_PIX' AND v.valorTotal = :valor AND v.dataCriacao < :limite ORDER BY v.id DESC",
+                    Venda.class)
+                .setParameter("valor", credito.getValor()).setParameter("limite", limiteCredito(credito)).getResultList();
+        });
+    }
+
+    public void conciliarPix(Integer id, Integer operadorId, ExtratoOfx.Credito credito) {
+        transacao(em -> {
+            Venda pedido = bloquearPedido(em, id, operadorId);
+            if (creditoJaUsado(em, credito)) throw new IllegalArgumentException("Este lançamento já foi conciliado.");
+            if (!"AGUARDANDO_PIX".equals(pedido.getStatus()) || pedido.getPixConfirmadoEm() != null
+                    || pedido.getValorTotal().compareTo(credito.getValor()) != 0
+                    || !pedido.getDataCriacao().before(limiteCredito(credito))) {
+                throw new IllegalArgumentException("O crédito diverge do pedido ou o pedido já foi pago.");
+            }
+            pedido.setPixExtratoId(credito.getId());
+            pedido.setPixConfirmadoEm(new Date());
+            pedido.setStatus("PIX_CONFIRMADO");
+            return null;
+        });
+    }
+
+    private static boolean creditoJaUsado(EntityManager em, ExtratoOfx.Credito credito) {
+        return em.createQuery("SELECT COUNT(v) FROM Venda v WHERE v.pixExtratoId = :id", Long.class)
+            .setParameter("id", credito.getId()).getSingleResult() > 0;
+    }
+
+    private static Date limiteCredito(ExtratoOfx.Credito credito) {
+        return Date.from(credito.getData().plusDays(1).atStartOfDay(java.time.ZoneId.of("America/Bahia")).toInstant());
+    }
+
+    public String abrirCheckout(Integer id, Integer usuarioId) {
+        Venda pedido = transacao(em -> verificarCartao(em, id, usuarioId));
+        if (!"AGUARDANDO_CARTAO".equals(pedido.getStatus())) throw new IllegalStateException("O pedido não está aguardando pagamento.");
+        if (pedido.getMpCheckout() != null) return pedido.getMpCheckout();
+        JSONObject ordem = new MercadoPagoLoja().criar(pedido);
+        return transacao(em -> {
+            Venda atual = verificarCartao(em, id, usuarioId);
+            if (atual.getMpOrdem() == null) {
+                atual.setMpOrdem(ordem.getString("id"));
+                atual.setMpCheckout(ordem.getString("checkout_url"));
+            } else if (!atual.getMpOrdem().equals(ordem.getString("id"))) {
+                throw new IllegalStateException("O Mercado Pago retornou ordens diferentes para o mesmo pedido.");
+            }
+            return atual.getMpCheckout();
+        });
+    }
+
+    public boolean consultarCartao(Integer id, Integer usuarioId) {
+        Venda pedido = transacao(em -> verificarCartao(em, id, usuarioId));
+        if (pedido.getMpOrdem() == null) throw new IllegalStateException("Abra o checkout para iniciar o pagamento.");
+        MercadoPagoLoja mp = new MercadoPagoLoja();
+        JSONObject ordem = mp.consultar(pedido);
+        JSONObject pago = mp.pagamentoCapturado(ordem, pedido.getValorTotal());
+        String autorizacao = pago != null && pedido.getCartaoAutorizacao() == null
+            ? mp.consultarAutorizacao(pedido, pago) : null;
+        transacao(em -> {
+            Venda atual = verificarCartao(em, id, usuarioId);
+            if ("EMITIDA".equals(atual.getStatus()) || "REVISAO_FISCAL".equals(atual.getStatus())
+                    || "CANCELADA".equals(atual.getStatus())) return null;
+            if (pago != null) {
+                String identificador = pago.getString("id");
+                if (atual.getMpPagamento() != null && !identificador.equals(atual.getMpPagamento())) {
+                    throw new IllegalStateException("O pagamento difere da captura registrada.");
+                }
+                atual.setMpPagamento(identificador);
+                if (autorizacao != null && atual.getCartaoAutorizacao() == null) atual.setCartaoAutorizacao(autorizacao);
+                if (atual.getMpPagoEm() == null) atual.setMpPagoEm(new Date());
+                atual.setStatus("CARTAO_CONFIRMADO");
+            } else {
+                String estado = ordem.optString("status");
+                if (atual.getMpPagoEm() != null) {
+                    if ("refunded".equals(estado) || "charged_back".equals(estado)
+                            || "partially_refunded".equals(ordem.optString("status_detail"))) {
+                        atual.setStatus("CARTAO_REVISAO");
+                    }
+                } else if ("failed".equals(estado)) {
+                    atual.setStatus("CARTAO_RECUSADO");
+                } else if ("canceled".equals(estado)) {
+                    atual.setStatus("CARTAO_CANCELADO");
+                }
+            }
+            return null;
+        });
+        return pago != null;
+    }
+
+    public void salvarAutorizacaoCartao(Integer id, Integer operadorId, String autorizacao) {
+        String codigo = MercadoPagoLoja.codigoValido(autorizacao);
+        if (codigo == null) throw new IllegalArgumentException("Informe o código de autorização da transação.");
+        transacao(em -> {
+            Venda atual = bloquearPedido(em, id, operadorId);
+            if (!"CARTAO_CONFIRMADO".equals(atual.getStatus())) throw new IllegalStateException("O cartão precisa estar confirmado.");
+            if (atual.getCartaoAutorizacao() == null) atual.setCartaoAutorizacao(codigo);
+            return null;
+        });
+    }
+
+    private Venda verificarCartao(EntityManager em, Integer id, Integer usuarioId) {
+        Usuario usuario = em.find(Usuario.class, usuarioId);
+        Venda venda = em.find(Venda.class, id, LockModeType.PESSIMISTIC_WRITE);
+        boolean dono = venda != null && cliente(usuario)
+            && venda.getClienteId().getId().equals(usuario.getLojaClienteId());
+        if (usuario == null || !Boolean.TRUE.equals(usuario.getAtivo()) || (!dono && !equipe(usuario))
+                || venda == null || !venda.isCartaoLoja()) throw new SecurityException();
+        return venda;
+    }
+
     public Venda reservarEmissao(Integer id, Integer operadorId) {
+        boolean cartao = transacao(em -> bloquearPedido(em, id, operadorId).isCartaoLoja());
+        if (cartao && !consultarCartao(id, operadorId)) {
+            throw new IllegalStateException("O Mercado Pago precisa confirmar o pagamento antes da emissão.");
+        }
         return transacao(em -> {
             Venda pedido = bloquearPedido(em, id, operadorId);
-            if (!"PIX_CONFIRMADO".equals(pedido.getStatus())) {
-                throw new IllegalStateException("O pedido precisa de Pix confirmado e emissão pendente.");
+            if (!"PIX_CONFIRMADO".equals(pedido.getStatus()) && !"CARTAO_CONFIRMADO".equals(pedido.getStatus())) {
+                throw new IllegalStateException("O pedido precisa de pagamento confirmado e emissão pendente.");
             }
             Configuracao config = em.createQuery("SELECT c FROM Configuracao c ORDER BY c.id", Configuracao.class)
                 .setMaxResults(1).setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultStream().findFirst()
                 .orElseThrow(() -> new IllegalStateException("Configure a numeração fiscal."));
             if (config.getNumeroNfe() == null || config.getSerieNfe() == null) {
                 throw new IllegalStateException("Configure a numeração fiscal.");
+            }
+            if (pedido.isCartaoLoja()) {
+                if (pedido.getCartaoAutorizacao() == null) {
+                    throw new IllegalStateException("Informe o código de autorização do cartão antes de emitir.");
+                }
+                if (pedido.getCartaoCredenciadora() == null) {
+                    String cnpj = config.getCnpjCredenciadoraCartao();
+                    if (cnpj == null || !cnpj.matches("[0-9]{14}")) {
+                        throw new IllegalStateException("Cadastre o CNPJ da credenciadora do cartão nas configurações gerais.");
+                    }
+                    pedido.setCartaoCredenciadora(cnpj);
+                }
             }
             if (pedido.getNumeroNfe() == null) {
                 pedido.setNumeroNfe(config.getNumeroNfe());
@@ -224,7 +359,7 @@ public class LojaService {
     public void liberarEmissaoNaoEnviada(Integer id, Integer operadorId) {
         transacao(em -> {
             Venda pedido = bloquearPedido(em, id, operadorId);
-            if ("REVISAO_FISCAL".equals(pedido.getStatus())) pedido.setStatus("PIX_CONFIRMADO");
+            if ("REVISAO_FISCAL".equals(pedido.getStatus())) pedido.setStatus(pedido.isCartaoLoja() ? "CARTAO_CONFIRMADO" : "PIX_CONFIRMADO");
             return null;
         });
     }
@@ -277,11 +412,15 @@ public class LojaService {
     }
 
     private Venda bloquearPedido(EntityManager em, Integer id, Integer operadorId) {
-        Usuario operador = em.find(Usuario.class, operadorId);
-        if (!equipe(operador) || !Boolean.TRUE.equals(operador.getAtivo())) throw new SecurityException();
+        exigirEquipe(em, operadorId);
         Venda pedido = em.find(Venda.class, id, LockModeType.PESSIMISTIC_WRITE);
         if (pedido == null || pedido.getPedidoLoja() == null) throw new IllegalArgumentException("Pedido inexistente.");
         return pedido;
+    }
+
+    private static void exigirEquipe(EntityManager em, Integer id) {
+        Usuario operador = em.find(Usuario.class, id);
+        if (!equipe(operador) || !Boolean.TRUE.equals(operador.getAtivo())) throw new SecurityException();
     }
 
     private <T> T consultar(Function<EntityManager, T> operacao) {

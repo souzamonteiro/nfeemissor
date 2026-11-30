@@ -2,6 +2,9 @@ package com.souzamonteiro.nfe.controller;
 
 import com.souzamonteiro.nfe.dao.ConfiguracaoDAO;
 import com.souzamonteiro.nfe.model.Configuracao;
+import com.souzamonteiro.nfe.model.Usuario;
+import com.souzamonteiro.nfe.service.PixService;
+import java.util.Objects;
 import javax.faces.bean.ManagedBean;
 import javax.faces.bean.ViewScoped;
 import javax.faces.application.FacesMessage;
@@ -37,6 +40,28 @@ public class ConfiguracaoController implements Serializable {
     public void salvarConfiguracao() {
         try {
             aplicarPadroesRtc();
+            Usuario usuario = (Usuario) FacesContext.getCurrentInstance().getExternalContext()
+                .getSessionMap().get("usuarioLogado");
+            if (usuario != null && "ADMIN".equals(usuario.getPerfil())) {
+                configuracao.setPixChave(PixService.normalizarChave(configuracao.getPixTipoChave(), configuracao.getPixChave()));
+                String cnpj = configuracao.getCnpjCredenciadoraCartao();
+                cnpj = cnpj == null ? "" : cnpj.replaceAll("[ ./-]", "");
+                if (!cnpj.isEmpty() && !cnpj.matches("[0-9]{14}")) {
+                    throw new IllegalArgumentException("Informe o CNPJ de 14 dígitos da credenciadora do cartão.");
+                }
+                configuracao.setCnpjCredenciadoraCartao(cnpj.isEmpty() ? null : cnpj);
+            } else {
+                Configuracao atual = configuracaoDAO.getConfiguracao();
+                if (atual != null && (!Objects.equals(atual.getPixTipoChave(), configuracao.getPixTipoChave())
+                        || !Objects.equals(atual.getPixChave(), configuracao.getPixChave())
+                        || !Objects.equals(atual.getCnpjCredenciadoraCartao(), configuracao.getCnpjCredenciadoraCartao()))) {
+                    throw new IllegalArgumentException("Somente um administrador pode alterar as configurações de pagamento.");
+                }
+                if (atual == null && (configuracao.getPixTipoChave() != null || configuracao.getPixChave() != null
+                        || configuracao.getCnpjCredenciadoraCartao() != null)) {
+                    throw new IllegalArgumentException("Somente um administrador pode alterar as configurações de pagamento.");
+                }
+            }
             configuracaoDAO.save(configuracao);
             
             FacesContext.getCurrentInstance().addMessage(null,

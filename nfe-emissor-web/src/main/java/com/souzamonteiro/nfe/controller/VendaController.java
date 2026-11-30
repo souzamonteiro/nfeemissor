@@ -587,7 +587,7 @@ public class VendaController implements Serializable {
                 venda.setStatus("EMITIDA");
                 venda.setDataAtualizacao(new Date());
                 
-                String chavePix = PixService.gerarChavePixParaVenda(venda, empresa);
+                String chavePix = PixService.gerarChavePixParaVenda(venda, empresa, config);
                 if (PixService.isChavePixValida(chavePix)) {
                     venda.setChavePix(chavePix);
                 }
@@ -1111,9 +1111,13 @@ public class VendaController implements Serializable {
         JSONArray detPagArray = new JSONArray();
 
         JSONObject detPag = new JSONObject();
-        detPag.put("tPag", venda.getPedidoLoja() == null ? valorTexto(config.getTpagPadrao(), "01") : "17");
+        detPag.put("tPag", venda.getPedidoLoja() == null ? valorTexto(config.getTpagPadrao(), "01") : (venda.isCartaoLoja() ? "03" : "17"));
         detPag.put("vPag", String.format(Locale.US, "%.2f", venda.getValorTotal()));
 
+        if (venda.isCartaoLoja()) {
+            detPag.put("card", new JSONObject().put("tpIntegra", "1")
+                .put("CNPJ", venda.getCartaoCredenciadora()).put("cAut", venda.getCartaoAutorizacao()));
+        }
         detPagArray.put(detPag);
         pag.put("detPag", detPagArray);
         infNFe.put("pag", pag);

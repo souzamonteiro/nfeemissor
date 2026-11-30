@@ -7,6 +7,7 @@ import com.souzamonteiro.nfe.model.ServicoEntrega;
 import com.souzamonteiro.nfe.model.Usuario;
 import com.souzamonteiro.nfe.model.Venda;
 import com.souzamonteiro.nfe.service.LojaService;
+import com.souzamonteiro.nfe.service.MercadoPagoLoja;
 import com.souzamonteiro.nfe.service.SenhaCliente;
 import com.souzamonteiro.nfe.util.GeradorQRCodePix;
 import java.io.Serializable;
@@ -34,6 +35,8 @@ import javax.servlet.http.HttpServletRequest;
 public class LojaController implements Serializable {
     private static final Logger LOG = Logger.getLogger(LojaController.class.getName());
     private final Map<Integer, Integer> carrinho = new LinkedHashMap<>();
+    private String meioPagamento = "PIX";
+    private final Map<Integer, String> autorizacoes = new LinkedHashMap<>();
     private Integer compraDireta;
     private Integer servicoEntregaId = 0;
     private BigDecimal freteExibido;
@@ -44,6 +47,11 @@ public class LojaController implements Serializable {
     private String email;
     private transient String senha;
     private Cliente cadastro = new Cliente();
+
+    public String getMeioPagamento() { return meioPagamento; }
+    public void setMeioPagamento(String meioPagamento) { this.meioPagamento = meioPagamento; }
+    public boolean isCartaoDisponivel() { return new MercadoPagoLoja().isDisponivel(); }
+    public Map<Integer, String> getAutorizacoes() { return autorizacoes; }
 
     public List<Produto> getCatalogo() { return new LojaService().catalogo(busca, categoria); }
     public List<String> getCategorias() { return new LojaService().categorias(); }
@@ -133,8 +141,9 @@ public class LojaController implements Serializable {
     public synchronized String finalizar() {
         if (!isCliente()) return "/loja/entrar.xhtml?faces-redirect=true";
         try {
-            Integer id = new LojaService().finalizar(usuario().getId(), referencia, itens(), servicoEntregaId, freteExibido);
+            Integer id = new LojaService().finalizar(usuario().getId(), referencia, itens(), servicoEntregaId, freteExibido, "CARTAO".equals(meioPagamento));
             if (compraDireta == null) carrinho.clear();
+            meioPagamento = "PIX";
             compraDireta = null;
             servicoEntregaId = 0;
             referencia = UUID.randomUUID().toString();
@@ -218,6 +227,29 @@ public class LojaController implements Serializable {
 
     public List<Venda> getPedidosEquipe() {
         return isEquipe() ? new LojaService().pedidos(null) : Collections.emptyList();
+    }
+
+    public void pagarCartao(Integer id) {
+        executar(() -> {
+            if (!isCliente()) throw new SecurityException();
+            String url = new LojaService().abrirCheckout(id, usuario().getId());
+            try {
+                FacesContext.getCurrentInstance().getExternalContext().redirect(url);
+            } catch (java.io.IOException e) {
+                throw new IllegalStateException("Não foi possível abrir o checkout.", e);
+            }
+        });
+    }
+
+    public void atualizarCartao(Integer id) {
+        executar(() -> new LojaService().consultarCartao(id, usuario().getId()));
+    }
+
+    public void salvarAutorizacaoCartao(Integer id) {
+        operar(() -> {
+            new LojaService().salvarAutorizacaoCartao(id, usuario().getId(), autorizacoes.remove(id));
+            informar("Código de autorização salvo.");
+        });
     }
 
     public void confirmar(Integer id) {

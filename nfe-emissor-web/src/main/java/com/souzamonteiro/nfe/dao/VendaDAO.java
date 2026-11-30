@@ -19,7 +19,7 @@ public class VendaDAO extends GenericDAO<Venda> implements Serializable {
         EntityManager em = getEntityManager();
         try {
             return em.createQuery(
-                "SELECT v FROM Venda v WHERE v.pedidoLoja IS NULL OR v.pixConfirmadoEm IS NOT NULL", Venda.class
+                "SELECT v FROM Venda v WHERE v.pedidoLoja IS NULL OR v.pixConfirmadoEm IS NOT NULL OR v.mpPagoEm IS NOT NULL", Venda.class
             ).getResultList();
         } finally {
             em.close();

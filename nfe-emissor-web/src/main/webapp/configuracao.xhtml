@@ -166,6 +166,29 @@
                                         </p:selectOneMenu>
                                     </div>
 
+                                    <h:panelGroup layout="block" styleClass="p-col-12 p-md-4" rendered="#{loginController.admin}">
+                                        <p:outputLabel for="pixTipoChave" value="Tipo da chave Pix"/>
+                                        <p:selectOneMenu id="pixTipoChave" value="#{configuracaoController.configuracao.pixTipoChave}">
+                                            <f:selectItem itemLabel="Telefone ou CNPJ da empresa (padrão)" itemValue=""/>
+                                            <f:selectItem itemLabel="Aleatória" itemValue="ALEATORIA"/>
+                                            <f:selectItem itemLabel="Telefone" itemValue="TELEFONE"/>
+                                            <f:selectItem itemLabel="CPF" itemValue="CPF"/>
+                                            <f:selectItem itemLabel="CNPJ" itemValue="CNPJ"/>
+                                            <f:selectItem itemLabel="E-mail" itemValue="EMAIL"/>
+                                        </p:selectOneMenu>
+                                    </h:panelGroup>
+                                    <h:panelGroup layout="block" styleClass="p-col-12 p-md-4" rendered="#{loginController.admin}">
+                                        <p:outputLabel for="pixChave" value="Chave Pix de recebimento"/>
+                                        <p:inputText id="pixChave" value="#{configuracaoController.configuracao.pixChave}"
+                                                     maxlength="77" autocomplete="off" style="width: 100%"/>
+                                    </h:panelGroup>
+
+                                    <h:panelGroup layout="block" styleClass="p-col-12 p-md-4" rendered="#{loginController.admin}">
+                                        <p:outputLabel for="cnpjCredenciadoraCartao" value="CNPJ da credenciadora do cartão"/>
+                                        <p:inputText id="cnpjCredenciadoraCartao" value="#{configuracaoController.configuracao.cnpjCredenciadoraCartao}"
+                                                     maxlength="18" style="width: 100%"/>
+                                    </h:panelGroup>
+
                                     <div class="p-col-12 p-md-4">
                                         <p:outputLabel for="pibsUfPadrao" value="Alíquota IBS Estado padrão (pIBSUF)"/>
                                         <p:inputNumber id="pibsUfPadrao" value="#{configuracaoController.configuracao.pibsUfPadrao}"

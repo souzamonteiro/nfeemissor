@@ -36,7 +36,14 @@
                 <p><h:outputText value="Entre para consultar as opções de entrega para o seu CEP." rendered="#{not lojaController.cliente}"/></p>
             </h:panelGroup>
             <h:panelGroup id="totalPedido" layout="block"><p class="preco">Total <h:outputText value="#{lojaController.total}"><f:convertNumber type="currency" currencyCode="BRL" locale="pt_BR"/></h:outputText></p></h:panelGroup>
-            <h:commandButton value="#{lojaController.cliente ? 'Criar pedido e pagar com Pix' : 'Entrar para continuar'}" action="#{lojaController.finalizar}" styleClass="botao"/>
+            <h:panelGroup layout="block" rendered="#{lojaController.cliente and lojaController.cartaoDisponivel}">
+                <h:outputLabel for="meio" value="Meio de pagamento"/>
+                <h:selectOneMenu id="meio" value="#{lojaController.meioPagamento}">
+                    <f:selectItem itemValue="PIX" itemLabel="Pix direto"/>
+                    <f:selectItem itemValue="CARTAO" itemLabel="Cartão de crédito · Mercado Pago"/>
+                </h:selectOneMenu>
+            </h:panelGroup>
+            <h:commandButton value="#{lojaController.cliente and lojaController.cartaoDisponivel ? 'Criar pedido' : lojaController.cliente ? 'Criar pedido e pagar com Pix' : 'Entrar para continuar'}" action="#{lojaController.finalizar}" styleClass="botao"/>
         </h:form>
     </ui:define>
 </ui:composition>
