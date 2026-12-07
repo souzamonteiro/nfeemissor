@@ -95,17 +95,22 @@ public class LojaService {
         });
     }
 
+    public List<ServicoEntrega> opcoesEntregaPorCep(String cep) {
+        return transacao(em -> opcoesEntrega(em, cep));
+    }
+
     private List<ServicoEntrega> opcoesEntrega(EntityManager em, String cep) {
-        if (cep == null || !cep.matches("[0-9]{8}")) return Collections.emptyList();
+        String normalizado = cep == null ? "" : cep.trim().replace("-", "");
+        if (!normalizado.matches("[0-9]{8}")) return Collections.emptyList();
         return em.createQuery(
             "SELECT s FROM ServicoEntrega s JOIN FETCH s.transportadora t WHERE s.ativo = true AND t.ativa = true "
                 + "AND s.cepInicio <= :cep AND s.cepFim >= :cep ORDER BY s.valor, s.prazoDias, s.id",
             ServicoEntrega.class
-        ).setParameter("cep", cep).getResultList();
+        ).setParameter("cep", normalizado).getResultList();
     }
 
     public Integer finalizar(Integer usuarioId, String referencia, Map<Integer, Integer> carrinho,
-                              Integer servicoEntregaId, BigDecimal freteExibido, boolean cartao) {
+                              Integer servicoEntregaId, BigDecimal freteExibido, String meioPagamento) {
         return transacao(em -> {
             Usuario usuario = em.find(Usuario.class, usuarioId, LockModeType.PESSIMISTIC_WRITE);
             if (!cliente(usuario) || !Boolean.TRUE.equals(usuario.getAtivo()) || usuario.getLojaClienteId() == null) {
@@ -122,9 +127,14 @@ public class LojaService {
             venda.setPedidoLoja(referencia);
             venda.setDataVenda(agora);
             venda.setDataCriacao(agora);
-            if (cartao && !new MercadoPagoLoja().isDisponivel()) throw new IllegalStateException("Cartão indisponível.");
-            venda.setMeioPagamentoLoja(cartao ? "CARTAO" : "PIX");
-            venda.setStatus(cartao ? "AGUARDANDO_CARTAO" : "AGUARDANDO_PIX");
+            if (!"PIX".equals(meioPagamento) && !"CARTAO".equals(meioPagamento) && !"PIX_MP".equals(meioPagamento)) {
+                throw new IllegalArgumentException("Selecione um meio de pagamento.");
+            }
+            venda.setMeioPagamentoLoja(meioPagamento);
+            if (venda.isMercadoPagoLoja() && !new MercadoPagoLoja().isDisponivel()) {
+                throw new IllegalStateException("Mercado Pago indisponível.");
+            }
+            venda.setStatus(venda.isMercadoPagoLoja() ? "AGUARDANDO_CARTAO" : "AGUARDANDO_PIX");
             Cliente cliente = em.find(Cliente.class, usuario.getLojaClienteId());
             venda.setClienteId(cliente);
             if (servicoEntregaId != null && servicoEntregaId != 0) {
@@ -158,7 +168,7 @@ public class LojaService {
             venda.setItemVendaCollection(itens);
             venda.setValorTotal(total.add(venda.getFreteLoja()));
             em.persist(venda);
-            if (cartao) return venda.getId();
+            if (venda.isMercadoPagoLoja()) return venda.getId();
             Empresa empresa = em.createQuery("SELECT e FROM Empresa e ORDER BY e.id", Empresa.class)
                 .setMaxResults(1).getResultList().stream().findFirst().orElse(null);
             Configuracao config = em.createQuery("SELECT c FROM Configuracao c ORDER BY c.id", Configuracao.class)
@@ -239,12 +249,12 @@ public class LojaService {
     }
 
     public String abrirCheckout(Integer id, Integer usuarioId) {
-        Venda pedido = transacao(em -> verificarCartao(em, id, usuarioId));
+        Venda pedido = transacao(em -> verificarPedidoMercadoPago(em, id, usuarioId));
         if (!"AGUARDANDO_CARTAO".equals(pedido.getStatus())) throw new IllegalStateException("O pedido não está aguardando pagamento.");
         if (pedido.getMpCheckout() != null) return pedido.getMpCheckout();
         JSONObject ordem = new MercadoPagoLoja().criar(pedido);
         return transacao(em -> {
-            Venda atual = verificarCartao(em, id, usuarioId);
+            Venda atual = verificarPedidoMercadoPago(em, id, usuarioId);
             if (atual.getMpOrdem() == null) {
                 atual.setMpOrdem(ordem.getString("id"));
                 atual.setMpCheckout(ordem.getString("checkout_url"));
@@ -255,16 +265,16 @@ public class LojaService {
         });
     }
 
-    public boolean consultarCartao(Integer id, Integer usuarioId) {
-        Venda pedido = transacao(em -> verificarCartao(em, id, usuarioId));
+    public boolean consultarMercadoPago(Integer id, Integer usuarioId) {
+        Venda pedido = transacao(em -> verificarPedidoMercadoPago(em, id, usuarioId));
         if (pedido.getMpOrdem() == null) throw new IllegalStateException("Abra o checkout para iniciar o pagamento.");
         MercadoPagoLoja mp = new MercadoPagoLoja();
         JSONObject ordem = mp.consultar(pedido);
-        JSONObject pago = mp.pagamentoCapturado(ordem, pedido.getValorTotal());
-        String autorizacao = pago != null && pedido.getCartaoAutorizacao() == null
+        JSONObject pago = mp.pagamentoCapturado(ordem, pedido.getValorTotal(), pedido.isPixMercadoPagoLoja());
+        String autorizacao = pago != null && pedido.isCartaoLoja() && pedido.getCartaoAutorizacao() == null
             ? mp.consultarAutorizacao(pedido, pago) : null;
         transacao(em -> {
-            Venda atual = verificarCartao(em, id, usuarioId);
+            Venda atual = verificarPedidoMercadoPago(em, id, usuarioId);
             if ("EMITIDA".equals(atual.getStatus()) || "REVISAO_FISCAL".equals(atual.getStatus())
                     || "CANCELADA".equals(atual.getStatus())) return null;
             if (pago != null) {
@@ -299,25 +309,27 @@ public class LojaService {
         if (codigo == null) throw new IllegalArgumentException("Informe o código de autorização da transação.");
         transacao(em -> {
             Venda atual = bloquearPedido(em, id, operadorId);
-            if (!"CARTAO_CONFIRMADO".equals(atual.getStatus())) throw new IllegalStateException("O cartão precisa estar confirmado.");
+            if (!atual.isCartaoLoja() || !"CARTAO_CONFIRMADO".equals(atual.getStatus())) {
+                throw new IllegalStateException("O cartão precisa estar confirmado.");
+            }
             if (atual.getCartaoAutorizacao() == null) atual.setCartaoAutorizacao(codigo);
             return null;
         });
     }
 
-    private Venda verificarCartao(EntityManager em, Integer id, Integer usuarioId) {
+    private Venda verificarPedidoMercadoPago(EntityManager em, Integer id, Integer usuarioId) {
         Usuario usuario = em.find(Usuario.class, usuarioId);
         Venda venda = em.find(Venda.class, id, LockModeType.PESSIMISTIC_WRITE);
         boolean dono = venda != null && cliente(usuario)
             && venda.getClienteId().getId().equals(usuario.getLojaClienteId());
         if (usuario == null || !Boolean.TRUE.equals(usuario.getAtivo()) || (!dono && !equipe(usuario))
-                || venda == null || !venda.isCartaoLoja()) throw new SecurityException();
+                || venda == null || !venda.isMercadoPagoLoja()) throw new SecurityException();
         return venda;
     }
 
     public Venda reservarEmissao(Integer id, Integer operadorId) {
-        boolean cartao = transacao(em -> bloquearPedido(em, id, operadorId).isCartaoLoja());
-        if (cartao && !consultarCartao(id, operadorId)) {
+        boolean mercadoPago = transacao(em -> bloquearPedido(em, id, operadorId).isMercadoPagoLoja());
+        if (mercadoPago && !consultarMercadoPago(id, operadorId)) {
             throw new IllegalStateException("O Mercado Pago precisa confirmar o pagamento antes da emissão.");
         }
         return transacao(em -> {
@@ -359,7 +371,7 @@ public class LojaService {
     public void liberarEmissaoNaoEnviada(Integer id, Integer operadorId) {
         transacao(em -> {
             Venda pedido = bloquearPedido(em, id, operadorId);
-            if ("REVISAO_FISCAL".equals(pedido.getStatus())) pedido.setStatus(pedido.isCartaoLoja() ? "CARTAO_CONFIRMADO" : "PIX_CONFIRMADO");
+            if ("REVISAO_FISCAL".equals(pedido.getStatus())) pedido.setStatus(pedido.isMercadoPagoLoja() ? "CARTAO_CONFIRMADO" : "PIX_CONFIRMADO");
             return null;
         });
     }

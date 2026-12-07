@@ -1,0 +1,24 @@
+[Unit]
+Description=Emissor REST de NF-e
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tomcat
+Group=tomcat
+WorkingDirectory=/opt/nfeemissor
+Environment=HOME=/opt/nfeemissor/home
+ExecStartPre=/usr/bin/test -r /opt/nfeemissor/NFeEmissor.json
+ExecStart=/usr/bin/java -Duser.home=/opt/nfeemissor/home -Duser.timezone=America/Bahia -Djava.awt.headless=true -jar /opt/nfeemissor/nfeemissor.jar
+Restart=on-failure
+RestartSec=5
+UMask=0027
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/opt/nfeemissor/home /opt/nfeemissor/xml
+
+[Install]
+WantedBy=multi-user.target

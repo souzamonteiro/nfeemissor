@@ -46,6 +46,15 @@
         <url-pattern>*.xhtml</url-pattern>
     </servlet-mapping>
     
+    <servlet>
+        <servlet-name>Entrada</servlet-name>
+        <servlet-class>com.souzamonteiro.nfe.servlet.EntradaServlet</servlet-class>
+    </servlet>
+    <servlet-mapping>
+        <servlet-name>Entrada</servlet-name>
+        <url-pattern></url-pattern>
+    </servlet-mapping>
+
     <!-- Welcome Files -->
     <welcome-file-list>
         <welcome-file>login.xhtml</welcome-file>
@@ -58,6 +67,7 @@
         <cookie-config>
             <http-only>true</http-only>
         </cookie-config>
+        <tracking-mode>COOKIE</tracking-mode>
     </session-config>
     
     <!-- Filtro de Login -->

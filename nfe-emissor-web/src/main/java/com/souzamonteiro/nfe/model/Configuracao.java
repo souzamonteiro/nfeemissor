@@ -109,6 +109,11 @@ public class Configuracao implements Serializable {
     private String pixChave;
     @Column(name = "cnpj_credenciadora_cartao", length = 14)
     private String cnpjCredenciadoraCartao;
+    @Column(name = "entrada_loja")
+    private Boolean entradaLoja;
+
+    public boolean isEntradaLoja() { return Boolean.TRUE.equals(entradaLoja); }
+    public void setEntradaLoja(boolean entradaLoja) { this.entradaLoja = entradaLoja; }
 
     public String getCnpjCredenciadoraCartao() { return cnpjCredenciadoraCartao; }
     public void setCnpjCredenciadoraCartao(String cnpj) { cnpjCredenciadoraCartao = cnpj; }

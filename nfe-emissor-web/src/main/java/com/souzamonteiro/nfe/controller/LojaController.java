@@ -8,7 +8,6 @@ import com.souzamonteiro.nfe.model.Usuario;
 import com.souzamonteiro.nfe.model.Venda;
 import com.souzamonteiro.nfe.service.LojaService;
 import com.souzamonteiro.nfe.service.MercadoPagoLoja;
-import com.souzamonteiro.nfe.service.SenhaCliente;
 import com.souzamonteiro.nfe.util.GeradorQRCodePix;
 import java.io.Serializable;
 import java.math.BigDecimal;
@@ -25,15 +24,20 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import javax.faces.application.FacesMessage;
 import javax.faces.bean.ManagedBean;
+import javax.faces.bean.ManagedProperty;
 import javax.faces.bean.SessionScoped;
 import javax.faces.context.FacesContext;
 import javax.faces.context.ExternalContext;
-import javax.servlet.http.HttpServletRequest;
 
 @ManagedBean
 @SessionScoped
 public class LojaController implements Serializable {
     private static final Logger LOG = Logger.getLogger(LojaController.class.getName());
+    @ManagedProperty("#{loginController}")
+    private LoginController loginController;
+
+    public void setLoginController(LoginController loginController) { this.loginController = loginController; }
+
     private final Map<Integer, Integer> carrinho = new LinkedHashMap<>();
     private String meioPagamento = "PIX";
     private final Map<Integer, String> autorizacoes = new LinkedHashMap<>();
@@ -70,6 +74,13 @@ public class LojaController implements Serializable {
     public Integer getServicoEntregaId() { return servicoEntregaId; }
     public void setServicoEntregaId(Integer servicoEntregaId) { this.servicoEntregaId = servicoEntregaId; }
     public Map<Integer, String> getRastreios() { return rastreios; }
+
+    public String getCepEntrega() {
+        Usuario conta = usuario();
+        if (!LojaService.cliente(conta) || conta.getLojaClienteId() == null) return null;
+        Cliente cliente = new com.souzamonteiro.nfe.dao.ClienteDAO().findById(conta.getLojaClienteId());
+        return cliente == null ? null : cliente.getCepFormatado();
+    }
 
     public List<ServicoEntrega> getOpcoesEntrega() {
         Usuario conta = usuario();
@@ -141,7 +152,7 @@ public class LojaController implements Serializable {
     public synchronized String finalizar() {
         if (!isCliente()) return "/loja/entrar.xhtml?faces-redirect=true";
         try {
-            Integer id = new LojaService().finalizar(usuario().getId(), referencia, itens(), servicoEntregaId, freteExibido, "CARTAO".equals(meioPagamento));
+            Integer id = new LojaService().finalizar(usuario().getId(), referencia, itens(), servicoEntregaId, freteExibido, meioPagamento);
             if (compraDireta == null) carrinho.clear();
             meioPagamento = "PIX";
             compraDireta = null;
@@ -193,18 +204,10 @@ public class LojaController implements Serializable {
 
     public String entrar() {
         try {
-            Usuario conta = new UsuarioDAO().findByEmail(email.trim().toLowerCase(Locale.ROOT));
-            if (!LojaService.cliente(conta) || !Boolean.TRUE.equals(conta.getAtivo())
-                    || !SenhaCliente.conferir(senha, conta.getSenha())) {
-                throw new IllegalArgumentException("E-mail ou senha inválidos.");
-            }
-            ExternalContext externo = FacesContext.getCurrentInstance().getExternalContext();
-            HttpServletRequest request = (HttpServletRequest) externo.getRequest();
-            request.getSession();
-            request.changeSessionId();
-            externo.getSessionMap().remove("loginController");
-            externo.getSessionMap().put("usuarioLogado", conta);
-            return (compraDireta != null || !carrinho.isEmpty() ? "/loja/carrinho.xhtml" : "/loja/pedidos.xhtml")
+            Usuario conta = loginController.autenticar(email, senha, true);
+            if (conta == null) throw new IllegalArgumentException("Login ou senha inválidos.");
+            if (LojaService.equipe(conta)) return "/index.xhtml?faces-redirect=true";
+            return (compraDireta != null || !carrinho.isEmpty() ? "/loja/carrinho.xhtml" : "/loja/index.xhtml")
                 + "?faces-redirect=true";
         } catch (RuntimeException e) {
             falha(e);
@@ -229,7 +232,7 @@ public class LojaController implements Serializable {
         return isEquipe() ? new LojaService().pedidos(null) : Collections.emptyList();
     }
 
-    public void pagarCartao(Integer id) {
+    public void pagarMercadoPago(Integer id) {
         executar(() -> {
             if (!isCliente()) throw new SecurityException();
             String url = new LojaService().abrirCheckout(id, usuario().getId());
@@ -241,8 +244,8 @@ public class LojaController implements Serializable {
         });
     }
 
-    public void atualizarCartao(Integer id) {
-        executar(() -> new LojaService().consultarCartao(id, usuario().getId()));
+    public void atualizarMercadoPago(Integer id) {
+        executar(() -> new LojaService().consultarMercadoPago(id, usuario().getId()));
     }
 
     public void salvarAutorizacaoCartao(Integer id) {

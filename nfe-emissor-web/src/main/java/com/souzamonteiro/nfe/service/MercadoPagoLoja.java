@@ -24,11 +24,12 @@ public class MercadoPagoLoja {
             throw new IllegalStateException("Configure uma URL HTTPS de retorno e as credenciais do Mercado Pago.");
         }
         String total = pedido.getValorTotal().toPlainString();
+        boolean pix = pedido.isPixMercadoPagoLoja();
         JSONObject configuracao = new JSONObject()
             .put("online", new JSONObject().put("success_url", retorno).put("failure_url", retorno)
                 .put("pending_url", retorno).put("auto_return", "approved"))
-            .put("payment_method", new JSONObject().put("default_type", "credit_card")
-                .put("not_allowed_types", new JSONArray().put("bank_transfer").put("ticket")
+            .put("payment_method", new JSONObject().put("default_type", pix ? "bank_transfer" : "credit_card")
+                .put("not_allowed_types", new JSONArray().put(pix ? "credit_card" : "bank_transfer").put("ticket")
                     .put("debit_card").put("prepaid_card").put("wallet").put("account_money")
                     .put("digital_currency").put("consumer_credits").put("atm").put("debit_transfer")));
         JSONObject dados = new JSONObject().put("type", "online").put("processing_mode", "manual")
@@ -61,7 +62,7 @@ public class MercadoPagoLoja {
         return resposta;
     }
 
-    public JSONObject pagamentoCapturado(JSONObject ordem, BigDecimal total) {
+    public JSONObject pagamentoCapturado(JSONObject ordem, BigDecimal total, boolean pix) {
         if (!"processed".equals(ordem.optString("status")) || !"accredited".equals(ordem.optString("status_detail"))) {
             return null;
         }
@@ -75,14 +76,16 @@ public class MercadoPagoLoja {
             JSONObject pagamento = pagamentos.getJSONObject(i);
             if (!"processed".equals(pagamento.optString("status")) || !"accredited".equals(pagamento.optString("status_detail"))) continue;
             JSONObject meio = pagamento.optJSONObject("payment_method");
-            if (capturado != null || meio == null || !"credit_card".equals(meio.optString("type"))
-                    || !valorConfere(pagamento, "paid_amount", total)
+            boolean meioConfere = meio != null && (pix
+                ? "bank_transfer".equals(meio.optString("type")) && "pix".equals(meio.optString("id"))
+                : "credit_card".equals(meio.optString("type")));
+            if (capturado != null || !meioConfere || !valorConfere(pagamento, "paid_amount", total)
                     || !pagamento.optString("id").matches("[A-Za-z0-9]{1,64}")) {
                 throw new IllegalStateException("O pagamento aprovado precisa de revisão pela equipe.");
             }
             capturado = pagamento;
         }
-        if (capturado == null) throw new IllegalStateException("O Mercado Pago ainda não retornou a captura do cartão.");
+        if (capturado == null) throw new IllegalStateException("O Mercado Pago ainda não confirmou a captura do pagamento.");
         return capturado;
     }
 

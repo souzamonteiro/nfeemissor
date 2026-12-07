@@ -95,6 +95,7 @@ CREATE TABLE configuracao (
     pix_tipo_chave VARCHAR(12),
     pix_chave VARCHAR(77),
     cnpj_credenciadora_cartao VARCHAR(14),
+    entrada_loja TINYINT(1) DEFAULT 0,
     data_criacao TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     data_atualizacao TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
@@ -221,6 +222,7 @@ CREATE TABLE venda (
     transportadora_uf VARCHAR(2),
     servico_entrega VARCHAR(80),
     frete_loja DECIMAL(15,2),
+    modalidade_frete_avulso VARCHAR(1),
     prazo_entrega INT,
     codigo_rastreio VARCHAR(60),
     enviado_em DATETIME,

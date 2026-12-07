@@ -33,10 +33,10 @@
                     <p:commandButton value="Confirmar Pix" action="#{lojaController.confirmar(pedido.id)}" update="@form"
                         rendered="#{pedido.status eq 'AGUARDANDO_PIX'}"
                         onclick="if (!window.confirm('Confirma que o Pix foi recebido no banco?')) return false;"/>
-                    <p:commandButton value="Consultar Mercado Pago" action="#{lojaController.atualizarCartao(pedido.id)}"
-                        process="@this" update="@form" rendered="#{pedido.cartaoLoja and not empty pedido.mpOrdem
+                    <p:commandButton value="Consultar Mercado Pago" action="#{lojaController.atualizarMercadoPago(pedido.id)}"
+                        process="@this" update="@form" rendered="#{pedido.mercadoPagoLoja and not empty pedido.mpOrdem
                             and (pedido.status eq 'AGUARDANDO_CARTAO' or pedido.status eq 'CARTAO_CONFIRMADO' or pedido.status eq 'CARTAO_REVISAO')}"/>
-                    <h:panelGroup rendered="#{pedido.status eq 'CARTAO_CONFIRMADO'}">
+                    <h:panelGroup rendered="#{pedido.cartaoLoja and pedido.status eq 'CARTAO_CONFIRMADO'}">
                         <h:outputText value="Ordem #{pedido.mpOrdem} · Pagamento #{pedido.mpPagamento}"/><br/>
                         <h:outputText value="Código de autorização registrado" rendered="#{not empty pedido.cartaoAutorizacao}"/>
                         <h:panelGroup rendered="#{empty pedido.cartaoAutorizacao}">
@@ -46,7 +46,7 @@
                         </h:panelGroup>
                     </h:panelGroup>
                     <p:commandButton value="Emitir NF-e" action="#{lojaController.emitir(pedido.id)}" update="@form"
-                        rendered="#{pedido.status eq 'PIX_CONFIRMADO' or (pedido.status eq 'CARTAO_CONFIRMADO' and not empty pedido.cartaoAutorizacao)}"/>
+                        rendered="#{pedido.status eq 'PIX_CONFIRMADO' or (pedido.status eq 'CARTAO_CONFIRMADO' and (not pedido.cartaoLoja or not empty pedido.cartaoAutorizacao))}"/>
                     <p:commandButton value="Registrar retirada" action="#{lojaController.retirar(pedido.id)}" update="@form"
                         rendered="#{pedido.status eq 'EMITIDA' and not pedido.entregaLoja and empty pedido.retiradoEm}"/>
                     <h:panelGroup rendered="#{pedido.status eq 'EMITIDA' and pedido.entregaLoja and empty pedido.enviadoEm}">

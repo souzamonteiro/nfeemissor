@@ -167,6 +167,18 @@
                                     </div>
 
                                     <h:panelGroup layout="block" styleClass="p-col-12 p-md-4" rendered="#{loginController.admin}">
+                                        <p:outputLabel for="entradaLoja" value="Página inicial da aplicação"/>
+                                        <p:selectOneMenu id="entradaLoja" value="#{configuracaoController.configuracao.entradaLoja}">
+                                            <f:selectItem itemValue="#{false}" itemLabel="Emissor de NF-e"/>
+                                            <f:selectItem itemValue="#{true}" itemLabel="Loja virtual"/>
+                                        </p:selectOneMenu>
+                                    </h:panelGroup>
+                                    <h:panelGroup layout="block" styleClass="p-col-12 p-md-8" rendered="#{loginController.admin}">
+                                        <h:outputText value="#{configuracaoController.cartaoDisponivel ? 'Mercado Pago configurado' : 'Mercado Pago sem configuração'}"/>
+                                        <p>Defina <code>NFE_MP_ACCESS_TOKEN</code> e <code>NFE_MP_RETURN_URL</code> no ambiente do Tomcat. As credenciais ficam no servidor.</p>
+                                    </h:panelGroup>
+
+                                    <h:panelGroup layout="block" styleClass="p-col-12 p-md-4" rendered="#{loginController.admin}">
                                         <p:outputLabel for="pixTipoChave" value="Tipo da chave Pix"/>
                                         <p:selectOneMenu id="pixTipoChave" value="#{configuracaoController.configuracao.pixTipoChave}">
                                             <f:selectItem itemLabel="Telefone ou CNPJ da empresa (padrão)" itemValue=""/>

@@ -54,12 +54,13 @@ public class ConfiguracaoController implements Serializable {
                 Configuracao atual = configuracaoDAO.getConfiguracao();
                 if (atual != null && (!Objects.equals(atual.getPixTipoChave(), configuracao.getPixTipoChave())
                         || !Objects.equals(atual.getPixChave(), configuracao.getPixChave())
-                        || !Objects.equals(atual.getCnpjCredenciadoraCartao(), configuracao.getCnpjCredenciadoraCartao()))) {
-                    throw new IllegalArgumentException("Somente um administrador pode alterar as configurações de pagamento.");
+                        || !Objects.equals(atual.getCnpjCredenciadoraCartao(), configuracao.getCnpjCredenciadoraCartao())
+                        || atual.isEntradaLoja() != configuracao.isEntradaLoja())) {
+                    throw new IllegalArgumentException("Somente um administrador pode alterar a página inicial e as configurações de pagamento.");
                 }
                 if (atual == null && (configuracao.getPixTipoChave() != null || configuracao.getPixChave() != null
-                        || configuracao.getCnpjCredenciadoraCartao() != null)) {
-                    throw new IllegalArgumentException("Somente um administrador pode alterar as configurações de pagamento.");
+                        || configuracao.getCnpjCredenciadoraCartao() != null || configuracao.isEntradaLoja())) {
+                    throw new IllegalArgumentException("Somente um administrador pode alterar a página inicial e as configurações de pagamento.");
                 }
             }
             configuracaoDAO.save(configuracao);
@@ -77,6 +78,10 @@ public class ConfiguracaoController implements Serializable {
     // Getters e Setters
     public Configuracao getConfiguracao() { return configuracao; }
     public void setConfiguracao(Configuracao configuracao) { this.configuracao = configuracao; }
+
+    public boolean isCartaoDisponivel() {
+        return new com.souzamonteiro.nfe.service.MercadoPagoLoja().isDisponivel();
+    }
 
     private void aplicarPadroesRtc() {
         if (configuracao.getCstRtcPadrao() == null || configuracao.getCstRtcPadrao().trim().isEmpty()) {

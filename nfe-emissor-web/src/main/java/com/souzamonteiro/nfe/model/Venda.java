@@ -86,6 +86,8 @@ public class Venda implements Serializable {
     private String servicoEntrega;
     @Column(name = "frete_loja", precision = 15, scale = 2)
     private BigDecimal freteLoja;
+    @Column(name = "modalidade_frete_avulso", length = 1)
+    private String modalidadeFreteAvulso;
     @Column(name = "prazo_entrega")
     private Integer prazoEntrega;
     @Column(name = "codigo_rastreio", length = 60)
@@ -107,7 +109,20 @@ public class Venda implements Serializable {
     public void setEnviadoEm(Date enviadoEm) { this.enviadoEm = enviadoEm; }
     public Date getEntregueEm() { return entregueEm; }
     public void setEntregueEm(Date entregueEm) { this.entregueEm = entregueEm; }
-    public boolean isEntregaLoja() { return servicoEntrega != null; }
+    public boolean isEntregaLoja() { return pedidoLoja != null && servicoEntrega != null; }
+
+    public String getModalidadeFrete() {
+        if (isEntregaLoja()) return "0";
+        return modalidadeFreteAvulso == null ? "9" : modalidadeFreteAvulso;
+    }
+
+    public void definirFreteAvulso(String modalidade, BigDecimal valor, Transportadora transportadora, ServicoEntrega servico) {
+        modalidadeFreteAvulso = modalidade;
+        freteLoja = valor;
+        servicoEntrega = servico == null ? null : servico.getNome();
+        prazoEntrega = servico == null ? null : servico.getPrazoDias();
+        transporteLoja = transportadora == null ? null : new DadosTransportadora(transportadora.getDados());
+    }
 
     public void definirEntrega(ServicoEntrega servico) {
         transporteLoja = new DadosTransportadora(servico.getTransportadora().getDados());
@@ -134,6 +149,8 @@ public class Venda implements Serializable {
     @Column(name = "pix_extrato_id", unique = true, length = 64)
     private String pixExtratoId;
 
+    public boolean isPixMercadoPagoLoja() { return "PIX_MP".equals(meioPagamentoLoja); }
+    public boolean isMercadoPagoLoja() { return isCartaoLoja() || isPixMercadoPagoLoja(); }
     public boolean isCartaoLoja() { return "CARTAO".equals(meioPagamentoLoja); }
     public void setMeioPagamentoLoja(String meio) { meioPagamentoLoja = meio; }
     public String getMpOrdem() { return mpOrdem; }
@@ -165,11 +182,11 @@ public class Venda implements Serializable {
         }
         if ("CANCELADA".equals(status)) return "Nota cancelada";
         if ("REVISAO_FISCAL".equals(status)) return "Pagamento confirmado · NF-e em revisão";
-        if (isCartaoLoja() && !"CARTAO_CONFIRMADO".equals(status)) {
+        if (isMercadoPagoLoja() && !"CARTAO_CONFIRMADO".equals(status)) {
             if ("CARTAO_RECUSADO".equals(status)) return "Pagamento recusado";
             if ("CARTAO_CANCELADO".equals(status)) return "Pagamento cancelado";
             if ("CARTAO_REVISAO".equals(status)) return "Pagamento em revisão";
-            return "Aguardando pagamento no cartão";
+            return isCartaoLoja() ? "Aguardando pagamento no cartão" : "Aguardando Pix pelo Mercado Pago";
         }
         return pixConfirmadoEm == null && mpPagoEm == null ? "Aguardando Pix" : "Pagamento confirmado · aguardando NF-e";
     }

@@ -40,56 +40,44 @@ public class LoginController implements Serializable {
     }
     
     public String login() {
-        System.out.println("Tentando login com: " + login);
         try {
-            // Buscar usuário no banco
-            usuarioLogado = getUsuarioDAO().findByLogin(login);
-
-            if (usuarioLogado == null) {
-                usuarioLogado = getUsuarioDAO().findByEmail(login);
-
-            }
-            
-            // Verificar se usuário existe, está ativo e a senha está correta
-            if (usuarioLogado != null && 
-                usuarioLogado.getAtivo() != null && 
-                usuarioLogado.getAtivo() &&
-                com.souzamonteiro.nfe.service.LojaService.equipe(usuarioLogado) &&
-                usuarioLogado.getSenha() != null && 
-                usuarioLogado.getSenha().equals(senha)) {
-                
-                System.out.println("Login bem sucedido para: " + usuarioLogado.getNome());
-                
-                javax.servlet.http.HttpServletRequest request =
-                    (javax.servlet.http.HttpServletRequest) FacesContext.getCurrentInstance().getExternalContext().getRequest();
-                if (request.getSession(false) != null) request.changeSessionId();
-
-                // Salvar usuário na sessão
-                FacesContext.getCurrentInstance().getExternalContext()
-                    .getSessionMap().put("usuarioLogado", usuarioLogado);
-                
-                // Limpar senha por segurança
-                senha = null;
-                
-                // Login bem sucedido - REDIRECIONAMENTO CORRETO
-                return "/index.xhtml?faces-redirect=true";
-            } else {
-                System.out.println("Login falhou - usuário não encontrado ou senha incorreta");
-                FacesContext.getCurrentInstance().addMessage(null,
-                    new FacesMessage(FacesMessage.SEVERITY_ERROR, 
-                    "Erro", "Login ou senha inválidos."));
-                return null;
-            }
-            
-        } catch (Exception e) {
-            e.printStackTrace();
-            FacesContext.getCurrentInstance().addMessage(null,
-                new FacesMessage(FacesMessage.SEVERITY_ERROR, 
-                "Erro", "Erro ao realizar login: " + e.getMessage()));
-            return null;
+            if (autenticar(login, senha, false) != null) return "/index.xhtml?faces-redirect=true";
+            erroLogin("Login ou senha inválidos.");
+        } catch (RuntimeException e) {
+            erroLogin("Não foi possível entrar. Tente novamente.");
+        } finally {
+            senha = null;
         }
+        return null;
     }
-    
+
+    public Usuario autenticar(String identificador, String senhaInformada, boolean aceitarCliente) {
+        if (identificador == null || senhaInformada == null) return null;
+        String valor = identificador.trim();
+        Usuario conta = getUsuarioDAO().findByLogin(valor);
+        if (conta == null) conta = getUsuarioDAO().findByEmail(valor.toLowerCase(java.util.Locale.ROOT));
+        if (conta == null || !Boolean.TRUE.equals(conta.getAtivo())) return null;
+
+        boolean cliente = com.souzamonteiro.nfe.service.LojaService.cliente(conta);
+        boolean autenticado = cliente
+            ? aceitarCliente && com.souzamonteiro.nfe.service.SenhaCliente.conferir(senhaInformada, conta.getSenha())
+            : com.souzamonteiro.nfe.service.LojaService.equipe(conta) && senhaInformada.equals(conta.getSenha());
+        if (!autenticado) return null;
+
+        javax.faces.context.ExternalContext externo = FacesContext.getCurrentInstance().getExternalContext();
+        javax.servlet.http.HttpServletRequest request = (javax.servlet.http.HttpServletRequest) externo.getRequest();
+        request.getSession();
+        request.changeSessionId();
+        usuarioLogado = conta;
+        externo.getSessionMap().put("usuarioLogado", conta);
+        return conta;
+    }
+
+    private void erroLogin(String texto) {
+        FacesContext.getCurrentInstance().addMessage(null,
+            new FacesMessage(FacesMessage.SEVERITY_ERROR, texto, null));
+    }
+
     public String logout() {
         System.out.println("Fazendo logout...");
         FacesContext.getCurrentInstance().getExternalContext().invalidateSession();

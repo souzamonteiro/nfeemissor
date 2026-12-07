@@ -1,0 +1,11 @@
+{
+  "porta": 3435,
+  "webserviceUF": "BA",
+  "emitenteUF": "BA",
+  "webserviceAmbiente": "2",
+  "caminhoSchemas": "/opt/nfeemissor/schemas",
+  "caminhoCertificado": "/opt/nfeemissor/certificados/emitente.pfx",
+  "senhaCertificado": "",
+  "caminhoXML": "/opt/nfeemissor/xml",
+  "gerarPDF": "1"
+}

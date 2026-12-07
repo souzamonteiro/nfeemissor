@@ -106,7 +106,7 @@
                                             <f:selectItems value="#{vendaController.clientes}" var="cli" 
                                                           itemLabel="#{cli.xnome} - #{cli.documentoFormatado}" 
                                                          itemValue="#{cli}"/>
-                                            <p:ajax update="@this" /> <!-- Adicionar para manter o estado -->
+                                            <p:ajax listener="#{vendaController.atualizarOpcoesFrete}" update="@this dadosFrete totalVenda"/>
                                         </p:selectOneMenu>
                                     </div>
                                 </div>
@@ -177,9 +177,58 @@
                                         </p:column>
                                     </p:dataTable>
 
+                                    <p:panel header="Entrega e frete" styleClass="p-mt-3">
+                                        <div class="p-fluid p-grid">
+                                            <div class="p-col-12 p-md-5">
+                                                <p:outputLabel for="modalidadeFrete" value="Modalidade de frete"/>
+                                                <p:selectOneMenu id="modalidadeFrete" value="#{vendaController.modalidadeFrete}">
+                                                    <f:selectItem itemValue="9" itemLabel="Retirada pessoal ou sem transporte"/>
+                                                    <f:selectItem itemValue="0" itemLabel="Transportadora contratada pelo remetente"/>
+                                                    <f:selectItem itemValue="1" itemLabel="Transportadora contratada pelo destinatário"/>
+                                                    <f:selectItem itemValue="2" itemLabel="Transportadora contratada por terceiros"/>
+                                                    <f:selectItem itemValue="3" itemLabel="Transporte próprio do remetente"/>
+                                                    <f:selectItem itemValue="4" itemLabel="Transporte próprio do destinatário"/>
+                                                    <p:ajax listener="#{vendaController.atualizarOpcoesFrete}" update="dadosFrete totalVenda"/>
+                                                </p:selectOneMenu>
+                                            </div>
+                                            <h:panelGroup id="dadosFrete" layout="block" styleClass="p-col-12 p-md-7">
+                                                <h:panelGroup layout="block" rendered="#{vendaController.freteContratado}">
+                                                    <p:outputLabel for="transportadoraFrete" value="Transportadora"/>
+                                                    <p:selectOneMenu id="transportadoraFrete" value="#{vendaController.transportadoraFreteId}">
+                                                        <f:selectItem itemValue="#{null}" itemLabel="Selecione uma transportadora"/>
+                                                        <f:selectItems value="#{vendaController.transportadorasAtivas}" var="t" itemValue="#{t.id}" itemLabel="#{t.dados.nome}"/>
+                                                        <p:ajax listener="#{vendaController.atualizarOpcoesFrete}" update="dadosFrete totalVenda"/>
+                                                    </p:selectOneMenu>
+                                                </h:panelGroup>
+                                                <h:panelGroup layout="block" rendered="#{not empty vendaController.servicosFrete}">
+                                                    <p:outputLabel for="servicoFrete" value="Serviço de entrega"/>
+                                                    <p:selectOneMenu id="servicoFrete" value="#{vendaController.servicoFreteId}">
+                                                        <f:selectItem itemValue="#{null}" itemLabel="Selecione um serviço"/>
+                                                        <f:selectItems value="#{vendaController.servicosFrete}" var="s" itemValue="#{s.id}" itemLabel="#{s.descricao}"/>
+                                                        <p:ajax listener="#{vendaController.selecionarServicoFrete}" update="dadosFrete totalVenda"/>
+                                                    </p:selectOneMenu>
+                                                    <h:panelGroup layout="block" rendered="#{not empty vendaController.servicoFreteSelecionado}">
+                                                        <p>Prazo de entrega <h:outputText value="#{vendaController.servicoFreteSelecionado.prazoDias}"/> dia(s) úteis</p>
+                                                        <p>Frete cobrado nesta nota <h:outputText value="#{vendaController.valorFrete}"><f:convertNumber type="currency" currencyCode="BRL" locale="pt_BR"/></h:outputText></p>
+                                                    </h:panelGroup>
+                                                </h:panelGroup>
+                                                <h:panelGroup layout="block" rendered="#{vendaController.modalidadeFrete ne '9' and empty vendaController.servicosFrete}">
+                                                    <h:panelGroup layout="block" rendered="#{vendaController.freteContratado and not empty vendaController.transportadoraFreteId and not empty vendaController.clienteSelecionado}">
+                                                        <p>Não há serviço cadastrado para este CEP. Informe o frete combinado, se houver.</p>
+                                                    </h:panelGroup>
+                                                    <p:outputLabel for="valorFrete" value="Frete cobrado nesta nota (R$)"/>
+                                                    <p:inputNumber id="valorFrete" value="#{vendaController.valorFrete}" minValue="0" decimalPlaces="2">
+                                                        <p:ajax listener="#{vendaController.calcularTotalVenda}" update="totalVenda"/>
+                                                    </p:inputNumber>
+                                                </h:panelGroup>
+
+                                            </h:panelGroup>
+                                        </div>
+                                    </p:panel>
+
                                     <div class="p-d-flex p-jc-end p-mt-3">
                                         <h:outputText value="Total: " style="font-weight: bold; margin-right: 10px;"/>
-                                        <h:outputText value="#{vendaController.venda.valorTotal}" 
+                                        <h:outputText id="totalVenda" value="#{vendaController.venda.valorTotal}" 
                                                     style="font-weight: bold; font-size: 1.2rem;">
                                             <f:convertNumber type="currency" currencyCode="BRL"/>
                                         </h:outputText>

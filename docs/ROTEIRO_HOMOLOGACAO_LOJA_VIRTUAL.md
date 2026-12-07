@@ -5,6 +5,7 @@ Valide entrega e retirada no ambiente de testes. O checkout oferece Pix direto e
 ## Preparação
 
 - [ ] Confirmar que a vitrine e o painel estão disponíveis no Tomcat local, na porta `8181`, e que o emissor está disponível na porta `3435`.
+- [ ] Em **Configurações → Sistema**, alternar **Página inicial da aplicação** entre **Emissor de NF-e** e **Loja virtual**. Em uma sessão sem login, abrir a raiz e conferir o destino selecionado. Na loja, conferir que a equipe entra no dashboard e o cliente volta à vitrine ou ao carrinho em andamento.
 - [ ] Confirmar ambiente de homologação (`tpAmb=2`) no módulo web e no emissor. Conferir série, numeração disponível e diretório dos XMLs autorizados.
 - [ ] Publicar um produto ativo na vitrine. Para reproduzir os valores deste roteiro, usar um produto de teste de R$ 10,00 e um frete de R$ 8,50.
 - [ ] Cadastrar em **Transportadoras** uma transportadora com dados fiscais válidos para o cenário. Criar um serviço ativo com tarifa, prazo e faixa de CEP.
@@ -45,6 +46,8 @@ Valide entrega e retirada no ambiente de testes. O checkout oferece Pix direto e
 - [ ] Cadastrar o **CNPJ da credenciadora do cartão** em **Sistema**, como administrador.
 - [ ] Usar comprador e cartão de teste do Mercado Pago. Nesta versão, a confirmação é feita por consulta à API. O operador ou o cliente aciona a consulta na aplicação.
 
+Em uma instalação padrão do Tomcat, as variáveis podem ser exportadas em `$CATALINA_BASE/bin/setenv.sh`. O token é o **Access Token** do backend do Checkout Pro, selecionado no ambiente **Teste** do painel do Mercado Pago. O arquivo fica na instalação local do Tomcat.
+
 ### Compra e emissão
 
 1. [ ] No checkout, selecionar **Cartão de crédito · Mercado Pago** e criar um pedido com frete. Em **Minhas compras**, clicar em **Pagar no Mercado Pago**. Conferir que o checkout abre no domínio do provedor e mostra o total correto. Reabrir o pagamento do mesmo pedido e verificar que a ordem é reaproveitada.
@@ -52,6 +55,16 @@ Valide entrega e retirada no ambiente de testes. O checkout oferece Pix direto e
 3. [ ] Consultar o pagamento após a volta à loja. A equipe também pode clicar em **Consultar Mercado Pago**. Conferir o ID da ordem, o vínculo com o pedido, o status de captura, a moeda BRL e o valor integral com frete. Repetir a consulta e verificar que o pagamento continua vinculado uma única vez.
 4. [ ] Em **Pedidos da loja**, conferir se a consulta registrou automaticamente o código de autorização. Se o provedor não disponibilizar um código associado com segurança ao pedido, registrar o código da transação manualmente. A NF-e usa o CNPJ cadastrado em **Sistema**.
 5. [ ] Clicar em **Emitir NF-e**. A aplicação reconfirma a captura antes de reservar a numeração. Conferir a resposta da SEFAZ, chave e protocolo. No XML, validar `tPag=03`, `vPag`, `card/tpIntegra=1`, `card/CNPJ` e `card/cAut`, além da transportadora e do frete. Conferir o DANFE e testar que uma segunda consulta ao pagamento não gera outra NF-e.
+
+## Cenário E — Pix pelo Mercado Pago
+
+- [ ] Selecionar **Pix · Mercado Pago** no checkout e conferir que o pagamento é apresentado no provedor. Consultar a transação na loja e confirmar que somente uma captura integral em BRL pelo Pix libera a emissão.
+- [ ] Emitir a nota e verificar `tPag=17`, o total com frete e o DANFE. Este pedido é conferido pela API do Mercado Pago.
+
+## Cenário F — Frete na venda avulsa
+
+- [ ] Em **Vendas → Nova Venda**, adicionar cliente e produto. Em **Entrega e frete**, testar retirada e conferir `modFrete=9` com frete zero.
+- [ ] Testar transporte próprio e frete contratado separadamente. Para frete contratado, selecionar uma transportadora ativa e informar o frete cobrado nesta nota. Conferir o total na tela, o `modFrete`, os dados da transportadora quando informados e o valor de frete no XML autorizado.
 
 ## Evidências e aceite
 

@@ -50,6 +50,66 @@ public class VendaController implements Serializable {
     private List<Venda> vendas;
     private List<Venda> vendasRecentes;
     private Venda venda;
+    private String modalidadeFrete = "9";
+    private Integer transportadoraFreteId;
+    private Integer servicoFreteId;
+    private String cepFreteExibido;
+    private BigDecimal valorFrete = BigDecimal.ZERO;
+
+    public Integer getServicoFreteId() { return servicoFreteId; }
+    public void setServicoFreteId(Integer id) { servicoFreteId = id; }
+
+    public List<ServicoEntrega> getServicosFrete() {
+        Cliente cliente = getClienteSelecionado();
+        if (transportadoraFreteId == null || cliente == null || !isFreteContratado()) return java.util.Collections.emptyList();
+        List<ServicoEntrega> servicos = new ArrayList<>();
+        for (ServicoEntrega servico : new LojaService().opcoesEntregaPorCep(cliente.getCep())) {
+            if (transportadoraFreteId.equals(servico.getTransportadora().getId())) servicos.add(servico);
+        }
+        return servicos;
+    }
+
+    public ServicoEntrega getServicoFreteSelecionado() {
+        for (ServicoEntrega servico : getServicosFrete()) {
+            if (servico.getId().equals(servicoFreteId)) return servico;
+        }
+        return null;
+    }
+
+    public void atualizarOpcoesFrete() {
+        servicoFreteId = null;
+        valorFrete = BigDecimal.ZERO;
+        cepFreteExibido = null;
+        List<ServicoEntrega> servicos = getServicosFrete();
+        if (servicos.size() == 1) servicoFreteId = servicos.get(0).getId();
+        selecionarServicoFrete();
+    }
+
+    public void selecionarServicoFrete() {
+        ServicoEntrega servico = getServicoFreteSelecionado();
+        valorFrete = servico == null ? BigDecimal.ZERO : servico.getValor();
+        cepFreteExibido = servico == null ? null : getClienteSelecionado().getCep();
+        calcularTotalVenda();
+    }
+
+    public String getModalidadeFrete() { return modalidadeFrete; }
+    public void setModalidadeFrete(String modalidade) { modalidadeFrete = modalidade; }
+    public Integer getTransportadoraFreteId() { return transportadoraFreteId; }
+    public void setTransportadoraFreteId(Integer id) { transportadoraFreteId = id; }
+    public BigDecimal getValorFrete() { return valorFrete; }
+    public void setValorFrete(BigDecimal valor) { valorFrete = valor; }
+
+    public boolean isFreteContratado() {
+        return "0".equals(modalidadeFrete) || "1".equals(modalidadeFrete) || "2".equals(modalidadeFrete);
+    }
+
+    public List<Transportadora> getTransportadorasAtivas() {
+        List<Transportadora> ativas = new ArrayList<>();
+        for (Transportadora transportadora : new GenericDAO<>(Transportadora.class).findAll()) {
+            if (transportadora.isAtiva()) ativas.add(transportadora);
+        }
+        return ativas;
+    }
     private List<Cliente> clientes;
     private List<Produto> produtos;
     private Cliente clienteSelecionado;
@@ -447,6 +507,11 @@ public class VendaController implements Serializable {
     
     public void novaVenda() {
         venda = new Venda();
+        modalidadeFrete = "9";
+        transportadoraFreteId = null;
+        servicoFreteId = null;
+        cepFreteExibido = null;
+        valorFrete = BigDecimal.ZERO;
         venda.setDataVenda(new Date());
         venda.setStatus("PENDENTE");
         venda.setValorTotal(BigDecimal.ZERO);
@@ -517,7 +582,7 @@ public class VendaController implements Serializable {
         }
     }
     
-    private void calcularTotalVenda() {
+    public void calcularTotalVenda() {
         BigDecimal total = BigDecimal.ZERO;
         if (venda.getItemVendaCollection() != null) {
             for (ItemVenda item : venda.getItemVendaCollection()) {
@@ -526,9 +591,44 @@ public class VendaController implements Serializable {
                 }
             }
         }
+        if (!"9".equals(modalidadeFrete) && valorFrete != null) {
+            total = total.add(valorFrete.setScale(2, java.math.RoundingMode.HALF_UP));
+        }
         venda.setValorTotal(total);
     }
-    
+
+    private void aplicarFreteAvulso() {
+        if (modalidadeFrete == null || !modalidadeFrete.matches("[012349]")) {
+            throw new IllegalArgumentException("Selecione uma modalidade de frete válida.");
+        }
+        BigDecimal valor = "9".equals(modalidadeFrete) || valorFrete == null ? BigDecimal.ZERO
+            : valorFrete.setScale(2, java.math.RoundingMode.HALF_UP);
+        if (valor.signum() < 0) throw new IllegalArgumentException("O valor do frete deve ser positivo ou zero.");
+        Transportadora transportadora = null;
+        if (isFreteContratado()) {
+            transportadora = transportadoraFreteId == null ? null
+                : new GenericDAO<>(Transportadora.class).findById(transportadoraFreteId);
+            if (transportadora == null || !transportadora.isAtiva()) {
+                throw new IllegalArgumentException("Selecione uma transportadora ativa ou escolha transporte próprio ou retirada.");
+            }
+        }
+        List<ServicoEntrega> servicos = getServicosFrete();
+        ServicoEntrega escolhido = null;
+        for (ServicoEntrega servico : servicos) {
+            if (servico.getId().equals(servicoFreteId)) escolhido = servico;
+        }
+        if (isFreteContratado() && (!servicos.isEmpty() || servicoFreteId != null)) {
+            if (escolhido == null || !java.util.Objects.equals(cepFreteExibido, getClienteSelecionado().getCep())
+                    || escolhido.getValor().compareTo(valor) != 0) {
+                throw new IllegalArgumentException("Confira o serviço e o valor atualizado do frete antes de emitir.");
+            }
+            valor = escolhido.getValor();
+        }
+        valorFrete = valor;
+        venda.definirFreteAvulso(modalidadeFrete, valor, transportadora, escolhido);
+        calcularTotalVenda();
+    }
+
     private static final Object BLOQUEIO_EMISSAO = new Object();
 
     public void finalizarVenda() {
@@ -554,6 +654,7 @@ public class VendaController implements Serializable {
         }
         
         try {
+            aplicarFreteAvulso();
             // *** CORREÇÃO CRÍTICA: Garantir que todos os itens tenham referência à venda ***
             for (ItemVenda item : venda.getItemVendaCollection()) {
                 if (item.getVendaId() == null) {
@@ -682,7 +783,7 @@ public class VendaController implements Serializable {
 
     private boolean enviarNFe(Venda venda, Configuracao config, JSONObject nota) {
         try {
-            String url = "http://localhost:" + config.getPortaServidor() + "/NFeAutorizacao";
+            String url = "http://127.0.0.1:" + config.getPortaServidor() + "/NFeAutorizacao";
             JSONObject resposta = new JSONObject(enviarParaServidor(url, nota.toString()));
             String status = resposta.optString("cStat");
             String motivo = resposta.optString("xMotivo", "O emissor não confirmou a autorização.");
@@ -752,7 +853,7 @@ public class VendaController implements Serializable {
         ide.put("tpNF", "1");
         boolean pedidoLoja = venda.getPedidoLoja() != null;
         boolean outraUf = !empresa.getUf().equalsIgnoreCase(venda.getClienteId().getUf());
-        ide.put("idDest", pedidoLoja && outraUf ? "2" : "1");
+        ide.put("idDest", (pedidoLoja || !"9".equals(venda.getModalidadeFrete())) && outraUf ? "2" : "1");
         ide.put("cMunFG", empresa.getCmun());
         ide.put("tpImp", "1");
         ide.put("tpEmis", "1");
@@ -761,7 +862,9 @@ public class VendaController implements Serializable {
         ide.put("finNFe", config.getFinalidadeEmissao());
         ide.put("indFinal", pedidoLoja ? "1" : config.getConsumidorFinal());
         ide.put("indPres", pedidoLoja ? "2" : config.getPresencaComprador());
-        if (pedidoLoja) ide.put("indIntermed", "0");
+        if (pedidoLoja || "1".equals(config.getPresencaComprador()) || "2".equals(config.getPresencaComprador())
+                || "3".equals(config.getPresencaComprador()) || "4".equals(config.getPresencaComprador())
+                || "9".equals(config.getPresencaComprador())) ide.put("indIntermed", "0");
         ide.put("procEmi", "0");
         ide.put("verProc", "1.0");
 
@@ -1102,8 +1205,10 @@ public class VendaController implements Serializable {
 
         // 7. TRANSPORTE
         JSONObject transp = new JSONObject();
-        transp.put("modFrete", venda.isEntregaLoja() ? "0" : "9");
-        if (venda.isEntregaLoja()) transp.put("transporta", venda.getTransporteLoja().paraNfe());
+        transp.put("modFrete", venda.getModalidadeFrete());
+        if (!"9".equals(venda.getModalidadeFrete()) && venda.getTransporteLoja() != null) {
+            transp.put("transporta", venda.getTransporteLoja().paraNfe());
+        }
         infNFe.put("transp", transp);
 
         // 8. PAGAMENTO

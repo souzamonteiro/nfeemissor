@@ -91,7 +91,7 @@ public class EventoNfeController implements Serializable {
             payload.put("infEvento", infEvento);
 
             String endpoint = "CANCELAMENTO".equalsIgnoreCase(tipoEvento) ? "/NFeCancelamento" : "/NFeCartaCorrecao";
-            String url = "http://localhost:" + config.getPortaServidor() + endpoint;
+            String url = "http://127.0.0.1:" + config.getPortaServidor() + endpoint;
             String resposta = enviarParaServidor(url, payload.toString());
 
             JSONObject respostaJson = new JSONObject(resposta);

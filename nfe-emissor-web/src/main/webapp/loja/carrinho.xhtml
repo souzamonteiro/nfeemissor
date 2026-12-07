@@ -23,23 +23,30 @@
                     </div>
                 </div>
             </ui:repeat>
-            <h:panelGroup layout="block" rendered="#{not empty lojaController.opcoesEntrega}">
+            <h:panelGroup layout="block" rendered="#{lojaController.cliente}">
                 <h:outputLabel for="servicoEntrega" value="Como deseja receber?"/>
                 <h:selectOneMenu id="servicoEntrega" value="#{lojaController.servicoEntregaId}">
                     <f:selectItem itemValue="#{0}" itemLabel="Retirada na loja · Grátis"/>
                     <f:selectItems value="#{lojaController.opcoesEntrega}" var="opcao" itemValue="#{opcao.id}" itemLabel="#{opcao.descricao}"/>
                     <f:ajax render="totalPedido"/>
                 </h:selectOneMenu>
+                <p><h:outputText value="CEP de entrega #{lojaController.cepEntrega}"/></p>
+                <h:panelGroup layout="block" rendered="#{empty lojaController.opcoesEntrega}">
+                    <p>Nenhum serviço de entrega atende a esse CEP. A retirada na loja está disponível.</p>
+                </h:panelGroup>
             </h:panelGroup>
-            <h:panelGroup layout="block" rendered="#{empty lojaController.opcoesEntrega}">
-                <p>Retirada na loja · Grátis</p>
-                <p><h:outputText value="Entre para consultar as opções de entrega para o seu CEP." rendered="#{not lojaController.cliente}"/></p>
+            <h:panelGroup layout="block" rendered="#{not lojaController.cliente}">
+                <p>Entre para escolher retirada ou verificar o frete para seu CEP.</p>
             </h:panelGroup>
-            <h:panelGroup id="totalPedido" layout="block"><p class="preco">Total <h:outputText value="#{lojaController.total}"><f:convertNumber type="currency" currencyCode="BRL" locale="pt_BR"/></h:outputText></p></h:panelGroup>
+            <h:panelGroup id="totalPedido" layout="block">
+                <p>Frete <h:outputText value="#{lojaController.freteSelecionado}"><f:convertNumber type="currency" currencyCode="BRL" locale="pt_BR"/></h:outputText></p>
+                <p class="preco">Total <h:outputText value="#{lojaController.total}"><f:convertNumber type="currency" currencyCode="BRL" locale="pt_BR"/></h:outputText></p>
+            </h:panelGroup>
             <h:panelGroup layout="block" rendered="#{lojaController.cliente and lojaController.cartaoDisponivel}">
                 <h:outputLabel for="meio" value="Meio de pagamento"/>
                 <h:selectOneMenu id="meio" value="#{lojaController.meioPagamento}">
                     <f:selectItem itemValue="PIX" itemLabel="Pix direto"/>
+                    <f:selectItem itemValue="PIX_MP" itemLabel="Pix · Mercado Pago"/>
                     <f:selectItem itemValue="CARTAO" itemLabel="Cartão de crédito · Mercado Pago"/>
                 </h:selectOneMenu>
             </h:panelGroup>

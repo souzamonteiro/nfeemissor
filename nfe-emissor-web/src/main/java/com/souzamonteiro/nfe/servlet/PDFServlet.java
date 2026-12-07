@@ -125,7 +125,7 @@ public class PDFServlet extends HttpServlet {
                 if (xmlFile != null) {
                     try {
                         String xml = new String(Files.readAllBytes(xmlFile.toPath()), StandardCharsets.UTF_8);
-                        String emitterUrl = "http://localhost:" + config.getPortaServidor() + "/NFeGerarPDF";
+                        String emitterUrl = "http://127.0.0.1:" + config.getPortaServidor() + "/NFeGerarPDF";
                         JSONObject payload = new JSONObject();
                         payload.put("chave", chave);
                         payload.put("xml", xml);

@@ -90,7 +90,7 @@ public class NFeEmissor {
         int porta = Integer.parseInt(configuracoes.get("porta").toString());
             
         // Cria e configura o servidor HTTP
-        HttpServer server = HttpServer.create(new InetSocketAddress(porta), 0);
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", porta), 0);
         server.createContext("/NFeStatusServico", new NFeStatusServicoHandler());
         server.createContext("/NFeAutorizacao", new NFeAutorizacaoHandler());
         server.createContext("/NFeCartaCorrecao", new NFeCartaCorrecaoHandler());
@@ -544,8 +544,6 @@ public class NFeEmissor {
             String dados = scanner.useDelimiter("\\A").next();
             scanner.close();
             
-            System.out.print("INFORMAÇÕES: [JSON]: ");
-            System.out.println(dados);
             
             JSONObject json = new JSONObject(dados);
             validarRequisicaoTributaria(json);
@@ -1242,7 +1240,7 @@ public class NFeEmissor {
             responseJSON.put("chave", chave);
             responseJSON.put("xml", xml);
 
-            System.out.println("Resposta autorização: " + responseJSON.toString());
+            System.out.println("Resultado da autorização: " + cStat);
             
             String response = responseJSON.toString();
             

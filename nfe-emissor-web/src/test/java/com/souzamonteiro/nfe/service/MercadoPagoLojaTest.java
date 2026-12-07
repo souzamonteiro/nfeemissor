@@ -15,19 +15,19 @@ class MercadoPagoLojaTest {
 
     @Test
     void exigeCapturaIntegralDeCartaoDeCredito() {
-        assertEquals("PAYTESTE", mercadoPago.pagamentoCapturado(ordem("credit_card", "28.50"), total).getString("id"));
-        assertThrows(IllegalStateException.class, () -> mercadoPago.pagamentoCapturado(ordem("bank_transfer", "28.50"), total));
-        assertThrows(IllegalStateException.class, () -> mercadoPago.pagamentoCapturado(ordem("credit_card", "20.00"), total));
+        assertEquals("PAYTESTE", mercadoPago.pagamentoCapturado(ordem("credit_card", "28.50"), total, false).getString("id"));
+        assertThrows(IllegalStateException.class, () -> mercadoPago.pagamentoCapturado(ordem("bank_transfer", "28.50"), total, false));
+        assertThrows(IllegalStateException.class, () -> mercadoPago.pagamentoCapturado(ordem("credit_card", "20.00"), total, false));
         JSONObject doisPagamentos = ordem("credit_card", "28.50");
         JSONArray pagamentos = doisPagamentos.getJSONObject("transactions").getJSONArray("payments");
         pagamentos.put(pagamentos.getJSONObject(0));
-        assertThrows(IllegalStateException.class, () -> mercadoPago.pagamentoCapturado(doisPagamentos, total));
+        assertThrows(IllegalStateException.class, () -> mercadoPago.pagamentoCapturado(doisPagamentos, total, false));
     }
 
     @Test
     void aguardaCapturaERecusaEstornoParcial() {
-        assertNull(mercadoPago.pagamentoCapturado(ordem("credit_card", "28.50").put("status", "processing"), total));
-        assertNull(mercadoPago.pagamentoCapturado(ordem("credit_card", "28.50").put("status_detail", "partially_refunded"), total));
+        assertNull(mercadoPago.pagamentoCapturado(ordem("credit_card", "28.50").put("status", "processing"), total, false));
+        assertNull(mercadoPago.pagamentoCapturado(ordem("credit_card", "28.50").put("status_detail", "partially_refunded"), total, false));
     }
 
     @Test
@@ -47,6 +47,17 @@ class MercadoPagoLojaTest {
         assertNull(MercadoPagoLoja.autorizacaoDePagamento(busca, "pedido-a", "", total));
         resultados.put(new JSONObject(pagamento.toString()).put("id", 124));
         assertNull(MercadoPagoLoja.autorizacaoDePagamento(busca, "pedido-a", "", total));
+    }
+
+    @Test
+    void exigePixQuandoSelecionadoNoCheckout() {
+        JSONObject ordem = ordem("bank_transfer", "28.50");
+        JSONObject meio = ordem.getJSONObject("transactions").getJSONArray("payments")
+            .getJSONObject(0).getJSONObject("payment_method");
+        meio.put("id", "pix");
+        assertEquals("PAYTESTE", mercadoPago.pagamentoCapturado(ordem, total, true).getString("id"));
+        meio.put("id", "outro");
+        assertThrows(IllegalStateException.class, () -> mercadoPago.pagamentoCapturado(ordem, total, true));
     }
 
     private JSONObject ordem(String meio, String valor) {
